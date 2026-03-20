@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Itinerario Camino del Norte - Bici</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .map-container { height: 400px; width: 100%; border-radius: 12px; z-index: 10; }
+        .stage-card { transition: all 0.3s ease; border-left: 4px solid transparent; }
+        .stage-card.active { border-left-color: #eab308; background-color: #fefce8; }
+        .timeline-dot { width: 12px; height: 12px; background: #eab308; border-radius: 50%; position: absolute; left: -6px; top: 8px; }
+        .gradient-header { background: linear-gradient(135deg, #1e293b 0%, #334155 100%); }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="pb-12">
+
+    <!-- Header -->
+    <header class="gradient-header text-white py-8 px-6 shadow-lg mb-8">
+        <div class="max-w-4xl mx-auto">
+            <div class="flex items-center space-x-4 mb-4">
+                <div class="bg-yellow-500 p-3 rounded-full">
+                    <i class="fas fa-bicycle text-2xl text-slate-900"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-bold">Bilbao a Santiago</h1>
+                    <p class="text-slate-300">Itinerario Camino del Norte | 8 Etapas</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div class="bg-slate-800/50 p-2 rounded">
+                    <span class="block text-slate-400 uppercase text-xs">Vuelo In</span>
+                    25 Mar (10:50 BIO)
+                </div>
+                <div class="bg-slate-800/50 p-2 rounded">
+                    <span class="block text-slate-400 uppercase text-xs">Vuelo Out</span>
+                    04 Abr (17:45 SCQ)
+                </div>
+                <div class="bg-slate-800/50 p-2 rounded">
+                    <span class="block text-slate-400 uppercase text-xs">Total Distancia</span>
+                    ~673 km
+                </div>
+                <div class="bg-slate-800/50 p-2 rounded">
+                    <span class="block text-slate-400 uppercase text-xs">Progreso</span>
+                    8 Días de Ruta
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Sidebar: Listado de Etapas -->
+        <div class="lg:col-span-1 space-y-4 h-[calc(100vh-150px)] overflow-y-auto pr-2 custom-scrollbar">
+            <h2 class="text-xl font-bold text-slate-800 mb-4 sticky top-0 bg-[#f8fafc] py-2 z-20">Etapas del Viaje</h2>
+            <div id="stage-list" class="space-y-3">
+                <!-- Se rellena con JS -->
+            </div>
+        </div>
+
+        <!-- Main Content: Detalle de Etapa -->
+        <div class="lg:col-span-2 space-y-6">
+            <div id="map" class="map-container shadow-inner border border-slate-200"></div>
+            
+            <div id="stage-detail" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 min-h-[400px]">
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <span id="detail-date" class="text-yellow-600 font-semibold text-sm uppercase tracking-wider"></span>
+                        <h2 id="detail-title" class="text-3xl font-bold text-slate-900">Selecciona una etapa</h2>
+                    </div>
+                    <div class="text-right">
+                        <div id="detail-stats" class="text-slate-600 font-medium text-lg"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <!-- Horarios -->
+                    <div>
+                        <h3 class="flex items-center text-lg font-semibold text-slate-800 mb-4">
+                            <i class="fas fa-clock mr-2 text-yellow-500"></i> Cronograma Sugerido
+                        </h3>
+                        <div id="timeline" class="border-l-2 border-slate-100 ml-2 pl-6 space-y-4 relative">
+                            <!-- Se rellena con JS -->
+                        </div>
+                    </div>
+
+                    <!-- Info y Comida -->
+                    <div class="space-y-6">
+                        <div>
+                            <h3 class="flex items-center text-lg font-semibold text-slate-800 mb-2">
+                                <i class="fas fa-utensils mr-2 text-yellow-500"></i> Gastronomía y Pausas
+                            </h3>
+                            <p id="detail-food" class="text-slate-600 text-sm leading-relaxed italic"></p>
+                        </div>
+                        <div>
+                            <h3 class="flex items-center text-lg font-semibold text-slate-800 mb-2">
+                                <i class="fas fa-mountain mr-2 text-yellow-500"></i> Claves de la Ruta
+                            </h3>
+                            <ul id="detail-tips" class="text-slate-600 text-sm space-y-2 list-disc pl-4">
+                            </ul>
+                        </div>
+                        <div class="pt-4">
+                            <a id="gmaps-link" target="_blank" class="inline-flex items-center justify-center w-full px-4 py-3 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition shadow-md font-semibold">
+                                <i class="fab fa-google mr-2"></i> Ver Ruta en Google Maps
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const stages = [
+            {
+                id: 1,
+                date: "Miércoles 25 Mar",
+                from: "Bilbao",
+                to: "Santoña",
+                distance: "73km",
+                elevation: "+1.046m",
+                coords: [[43.263, -2.935], [43.443, -3.456]],
+                gmaps: "https://www.google.com/maps/dir/Bilbao/Santoña",
+                food: "Imprescindible pinchos en Bilbao antes de salir. En Santoña, cena a base de sus famosas anchoas y conservas.",
+                tips: [
+                    "Salida tarde tras aterrizar. Revisad luces traseras.",
+                    "Tramo costero espectacular pasando por Castro Urdiales.",
+                    "Si llegáis tarde para el ferry en Laredo, tendréis que bordear la ría por carretera."
+                ],
+                timeline: [
+                    { h: "12:30", e: "Recogida de bicis y ajuste de equipaje en Bilbao centro." },
+                    { h: "14:00", e: "Salida oficial de la Etapa 1." },
+                    { h: "16:30", e: "Pausa rápida en Castro Urdiales (km 35)." },
+                    { h: "19:30", e: "Llegada a Santoña." }
+                ]
+            },
+            {
+                id: 2,
+                date: "Jueves 26 Mar",
+                from: "Santoña",
+                to: "Comillas",
+                distance: "95km",
+                elevation: "+1.407m",
+                coords: [[43.443, -3.456], [43.385, -4.292]],
+                gmaps: "https://www.google.com/maps/dir/Santoña/Comillas",
+                food: "Rabas en Santander frente a la bahía. En Comillas, buscad un buen cocido montañés.",
+                tips: [
+                    "Paso por Santander. La barca desde Pedreña ahorra muchos km industriales.",
+                    "Etapa larga con el constante 'sube y baja' cántabro.",
+                    "El Capricho de Gaudí merece una foto al llegar."
+                ],
+                timeline: [
+                    { h: "08:30", e: "Salida de Santoña." },
+                    { h: "11:00", e: "Cruce en ferry Pedreña - Santander." },
+                    { h: "14:30", e: "Almuerzo en Santillana del Mar." },
+                    { h: "18:00", e: "Llegada a Comillas." }
+                ]
+            },
+            {
+                id: 3,
+                date: "Viernes 27 Mar",
+                from: "Comillas",
+                to: "Ribadesella",
+                distance: "81km",
+                elevation: "+1.233m",
+                coords: [[43.385, -4.292], [43.461, -5.061]],
+                gmaps: "https://www.google.com/maps/dir/Comillas/Ribadesella",
+                food: "Entrada en Asturias: sidra y quesos en Llanes (Gamonéu o Cabrales).",
+                tips: [
+                    "Entrada a Asturias cruzando el río Deva.",
+                    "San Vicente de la Barquera ofrece las mejores vistas de Picos de Europa.",
+                    "Llanes es ideal para un descanso a mitad de etapa."
+                ],
+                timeline: [
+                    { h: "09:00", e: "Salida de Comillas." },
+                    { h: "13:00", e: "Comida en Llanes y paseo por el puerto." },
+                    { h: "17:30", e: "Llegada a Ribadesella." }
+                ]
+            },
+            {
+                id: 4,
+                date: "Sábado 28 Mar",
+                from: "Ribadesella",
+                to: "Avilés",
+                distance: "94km",
+                elevation: "+1.333m",
+                coords: [[43.461, -5.061], [43.556, -5.924]],
+                gmaps: "https://www.google.com/maps/dir/Ribadesella/Avilés",
+                food: "Pausa en Gijón para un bollu preñau. En Avilés, tapeo por el barrio de Sabugo.",
+                tips: [
+                    "Subida al Alto del Infanzón antes de bajar a Gijón.",
+                    "Gijón tiene un carril bici estupendo pegado a la playa.",
+                    "El casco histórico de Avilés es una joya subestimada."
+                ],
+                timeline: [
+                    { h: "08:30", e: "Salida de Ribadesella." },
+                    { h: "11:30", e: "Pausa en Villaviciosa." },
+                    { h: "14:00", e: "Almuerzo en Gijón." },
+                    { h: "18:30", e: "Llegada a Avilés." }
+                ]
+            },
+            {
+                id: 5,
+                date: "Domingo 29 Mar",
+                from: "Avilés",
+                to: "Luarca",
+                distance: "84km",
+                elevation: "+1.451m",
+                coords: [[43.556, -5.924], [43.544, -6.534]],
+                gmaps: "https://www.google.com/maps/dir/Avilés/Luarca",
+                food: "Cudillero es el sitio para comer pescado. En Luarca, probad la sidra local en el puerto.",
+                tips: [
+                    "Bajada y subida obligada a Cudillero (uno de los pueblos más bonitos de España).",
+                    "Carreteras secundarias con mucho encanto costero."
+                ],
+                timeline: [
+                    { h: "09:00", e: "Salida de Avilés." },
+                    { h: "11:30", e: "Parada en Cudillero." },
+                    { h: "14:30", e: "Almuerzo en Cadavedo." },
+                    { h: "17:30", e: "Llegada a Luarca." }
+                ]
+            },
+            {
+                id: 6,
+                date: "Lunes 30 Mar",
+                from: "Luarca",
+                to: "Lourenzá",
+                distance: "81km",
+                elevation: "+1.307m",
+                coords: [[43.544, -6.534], [43.471, -7.288]],
+                gmaps: "https://www.google.com/maps/dir/Luarca/Lourenzá",
+                food: "Último festín asturiano en Tapia. Primer pulpo gallego en Ribadeo.",
+                tips: [
+                    "Cruce del Puente de los Santos sobre la ría del Eo: ¡Bienvenida a Galicia!",
+                    "Si hay marea baja, desvío a la Playa de las Catedrales."
+                ],
+                timeline: [
+                    { h: "08:30", e: "Salida de Luarca." },
+                    { h: "11:00", e: "Pausa en Navia." },
+                    { h: "13:30", e: "Comida en Ribadeo (Galicia)." },
+                    { h: "17:30", e: "Llegada a Lourenzá." }
+                ]
+            },
+            {
+                id: 7,
+                date: "Martes 31 Mar",
+                from: "Lourenzá",
+                to: "Baamonde",
+                distance: "65km",
+                elevation: "+1.365m",
+                coords: [[43.471, -7.288], [43.185, -7.747]],
+                gmaps: "https://www.google.com/maps/dir/Lourenzá/Baamonde",
+                food: "Tarta de Mondoñedo y Queso de San Simón en Vilalba.",
+                tips: [
+                    "Subida al puerto tras Mondoñedo. Paisaje de interior muy verde.",
+                    "Atención a la Catedral de Mondoñedo."
+                ],
+                timeline: [
+                    { h: "09:30", e: "Salida de Lourenzá." },
+                    { h: "11:00", e: "Visita a Mondoñedo." },
+                    { h: "14:30", e: "Comida en Vilalba." },
+                    { h: "17:00", e: "Llegada a Baamonde." }
+                ]
+            },
+            {
+                id: 8,
+                date: "Miércoles 01 Abr",
+                from: "Baamonde",
+                to: "Santiago",
+                distance: "100km",
+                elevation: "+1.672m",
+                coords: [[43.185, -7.747], [42.880, -8.545]],
+                gmaps: "https://www.google.com/maps/dir/Baamonde/Santiago+de+Compostela",
+                food: "Pulpo en Melide (el mejor del camino). Cena de gala en Santiago.",
+                tips: [
+                    "Etapa larga de 100km. Salid temprano.",
+                    "Confluencia con el Camino Francés en Arzúa (mucha más gente).",
+                    "Entrada por el Monte do Gozo."
+                ],
+                timeline: [
+                    { h: "07:30", e: "Salida temprana de Baamonde." },
+                    { h: "12:00", e: "Pulpo en Melide." },
+                    { h: "15:30", e: "Pausa en el Monte do Gozo." },
+                    { h: "17:30", e: "Llegada al Obradoiro (Santiago)." }
+                ]
+            }
+        ];
+
+        let map;
+        let polyline;
+        let markers = [];
+
+        function initMap() {
+            map = L.map('map').setView([43.3, -5.5], 7);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+        }
+
+        function updateDetail(stage) {
+            document.getElementById('detail-title').innerText = `${stage.from} → ${stage.to}`;
+            document.getElementById('detail-date').innerText = stage.date;
+            document.getElementById('detail-stats').innerHTML = `${stage.distance} <span class="mx-2 text-slate-300">|</span> ${stage.elevation}`;
+            document.getElementById('detail-food').innerText = stage.food;
+            document.getElementById('gmaps-link').href = stage.gmaps;
+            
+            const tipsList = document.getElementById('detail-tips');
+            tipsList.innerHTML = '';
+            stage.tips.forEach(tip => {
+                const li = document.createElement('li');
+                li.innerText = tip;
+                tipsList.appendChild(li);
+            });
+
+            const timeline = document.getElementById('timeline');
+            timeline.innerHTML = '';
+            stage.timeline.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'relative';
+                div.innerHTML = `
+                    <div class="timeline-dot"></div>
+                    <span class="text-xs font-bold text-yellow-600 block">${item.h}</span>
+                    <p class="text-sm text-slate-600">${item.e}</p>
+                `;
+                timeline.appendChild(div);
+            });
+
+            if (polyline) map.removeLayer(polyline);
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+
+            polyline = L.polyline(stage.coords, {color: '#eab308', weight: 4, opacity: 0.8}).addTo(map);
+            stage.coords.forEach((coord, i) => {
+                const marker = L.circleMarker(coord, {
+                    radius: 6,
+                    fillColor: i === 0 ? "#1e293b" : "#eab308",
+                    color: "#fff",
+                    weight: 2,
+                    fillOpacity: 1
+                }).addTo(map);
+                markers.push(marker);
+            });
+
+            map.fitBounds(polyline.getBounds(), {padding: [50, 50]});
+
+            document.querySelectorAll('.stage-card').forEach(card => {
+                card.classList.remove('active');
+                if(card.dataset.id == stage.id) card.classList.add('active');
+            });
+        }
+
+        function renderList() {
+            const list = document.getElementById('stage-list');
+            list.innerHTML = '';
+            stages.forEach(s => {
+                const card = document.createElement('div');
+                card.className = "stage-card bg-white p-4 rounded-lg shadow-sm cursor-pointer hover:shadow-md border border-slate-200";
+                card.dataset.id = s.id;
+                card.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Etapa ${s.id}</span>
+                        <span class="text-xs font-medium text-slate-500">${s.date}</span>
+                    </div>
+                    <div class="font-bold text-slate-800">${s.from} - ${s.to}</div>
+                    <div class="flex space-x-3 mt-1 text-xs text-slate-500">
+                        <span><i class="fas fa-route mr-1"></i>${s.distance}</span>
+                        <span><i class="fas fa-angle-double-up mr-1"></i>${s.elevation}</span>
+                    </div>
+                `;
+                card.onclick = () => updateDetail(s);
+                list.appendChild(card);
+            });
+        }
+
+        window.onload = () => {
+            initMap();
+            renderList();
+            updateDetail(stages[0]);
+        };
+    </script>
+</body>
+</html>
